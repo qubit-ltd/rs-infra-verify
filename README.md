@@ -78,7 +78,7 @@ retaining existing flags, and propagates package failures.
 | Mode | Behavior |
 | --- | --- |
 | `disabled` | Explicitly skips before checking nightly or invoking Cargo/cargo-fuzz; no artifacts are created. |
-| `build-only` | Discovers targets and runs `cargo +<toolchain> fuzz build <target>` for each; no smoke execution or crash directories. |
+| `build-only` | Discovers targets and runs one `cargo +<toolchain> fuzz build`; no smoke execution or crash directories. |
 | `smoke` | Discovers targets, then builds and runs each with `cargo +<toolchain> fuzz run <target>`. |
 
 Invalid modes fail before Cargo is invoked. The tool never installs cargo-fuzz;
@@ -93,6 +93,15 @@ inputs, set `RS_INFRA_FUZZ_MAX_LEN=16384`. Each run receives libFuzzer's
 must upload that directory. Cargo-fuzz may also update its corpus and build
 output. Empty target lists, discovery errors, invalid limits, and target failures
 are errors, rather than successful discovery-only checks.
+
+On Linux, set `RS_INFRA_FUZZ_JOBS` to a positive slot count to opt into
+prebuilt smoke. The tool builds all targets once and runs their binaries
+with bounded concurrency. New corpus inputs go to temporary per-target
+directories and the project corpus is read as seeds. Logs and reproducing
+inputs remain under `fuzz/artifacts/<target>/<run>/`. Projects that need
+additional dynamic library directories can supply `LD_LIBRARY_PATH`;
+use the default Cargo launch path for Cargo-specific runtime setup or
+tests with shared writable resources. Other platforms retain Cargo launch.
 
 Loom selects workspace members whose Cargo metadata declares a direct `loom`
 dependency (including dev, optional, or renamed dependencies). It sets

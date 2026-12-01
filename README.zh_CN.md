@@ -74,7 +74,7 @@ macOS x86_64 和 macOS aarch64；其他平台明确提示跳过。
 | 模式 | 行为 |
 | --- | --- |
 | `disabled` | 明确跳过，不校验 nightly、不调用 Cargo/cargo-fuzz，也不创建产物目录。 |
-| `build-only` | 发现 target 后逐个执行 `cargo +<toolchain> fuzz build <target>`，不运行 smoke，也不创建 crash 目录。 |
+| `build-only` | 发现 target 后执行一次 `cargo +<toolchain> fuzz build`，不运行 smoke，也不创建 crash 目录。 |
 | `smoke` | 发现 target 后逐个执行 `cargo +<toolchain> fuzz run <target>`，实际构建并运行 smoke。 |
 
 非法 mode 会在调用 Cargo 前报错。工具本身不安装 cargo-fuzz；工作流也应在
@@ -87,6 +87,12 @@ macOS x86_64 和 macOS aarch64；其他平台明确提示跳过。
 `-artifact_prefix`，路径为 `fuzz/artifacts/<target>/`。
 失败后保留 crash 文件，由工作流上传该目录；cargo-fuzz 也可能更新 corpus 和构建产物。
 未发现 target、发现命令失败、参数无效或任一 target 失败都会报错。
+
+Linux 上可设置正整数 `RS_INFRA_FUZZ_JOBS` 启用预构建 smoke。工具一次构建所有
+target，再按槽位上限并行运行各二进制。新输入写入各 target 的临时 corpus，项目
+corpus 只作为种子读取。日志和复现输入保存在 `fuzz/artifacts/<target>/<run>/`。
+项目可通过 `LD_LIBRARY_PATH` 提供其他动态库路径。依赖 Cargo 特有运行环境或
+共享可写资源的测试可沿用默认的 Cargo 启动路径。其他平台也沿用该路径。
 
 Loom 根据 Cargo metadata 中的直接依赖筛选 workspace 成员，支持 dev、optional
 和重命名的 `loom` 依赖。先设置 `RUSTFLAGS=--cfg loom`，逐包使用
