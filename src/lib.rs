@@ -14,6 +14,7 @@ mod fuzz_mode;
 mod fuzz_parallel;
 mod loom;
 mod metadata;
+mod miri_package;
 mod nightly;
 mod package;
 mod plan;
@@ -22,6 +23,8 @@ mod plan_status;
 mod readme;
 mod runner;
 mod sanitizer;
+#[cfg(target_os = "linux")]
+mod smoke_run;
 mod suite;
 
 pub use crate::plan::plan;

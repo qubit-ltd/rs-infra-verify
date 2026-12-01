@@ -23,5 +23,8 @@ pub enum PlanStatus {
     /// The suite has the configuration required to run.
     Ready,
     /// The suite is unavailable and includes the reason it was skipped.
-    Skipped(String),
+    Skipped(
+        /// Reason the suite was skipped.
+        String,
+    ),
 }

@@ -15,14 +15,7 @@ use anyhow::Result;
 use anyhow::bail;
 use serde_json::Value;
 
-/// Configuration for running one Cargo package under Miri.
-#[derive(Debug, Eq, PartialEq)]
-pub(crate) struct MiriPackage {
-    /// Cargo package name passed to `--package`.
-    pub(crate) name: String,
-    /// Optional Cargo test target and name filters.
-    pub(crate) test_args: Vec<String>,
-}
+use crate::miri_package::MiriPackage;
 
 /// Loads Miri-enabled packages from the project's Cargo workspace metadata.
 ///

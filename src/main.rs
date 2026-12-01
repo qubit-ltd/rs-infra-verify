@@ -7,91 +7,22 @@
 // =============================================================================
 //! Command-line interface for `rs-infra-verify`.
 
-use std::path::PathBuf;
-
 use anyhow::Result;
 use clap::Parser;
-use clap::Subcommand;
-use clap::ValueEnum;
 use qubit_infra_verify::Suite;
 use qubit_infra_verify::lock_check;
 use qubit_infra_verify::lock_sync;
 use qubit_infra_verify::run_suite;
 
-/// Command-line options for the verification tool.
-#[derive(Debug, Parser)]
-#[command(name = "rs-infra-verify")]
-struct Cli {
-    /// Project directory to verify.
-    #[arg(long, default_value = ".")]
-    project: PathBuf,
-    /// Verification command to execute.
-    #[command(subcommand)]
-    command: Command,
-}
+mod cli;
+mod command;
+mod lock_command;
+mod suite_arg;
 
-/// Top-level verification commands.
-#[derive(Debug, Subcommand)]
-enum Command {
-    /// Check or regenerate the lockfile.
-    Lock {
-        /// Lockfile operation.
-        #[command(subcommand)]
-        command: LockCommand,
-    },
-    /// Run one verification suite or all suites.
-    Run {
-        /// Suite to execute.
-        #[arg(long, value_enum)]
-        suite: SuiteArg,
-    },
-}
-
-/// Lockfile operations.
-#[derive(Debug, Subcommand)]
-enum LockCommand {
-    /// Check that the lockfile is current.
-    Check,
-    /// Regenerate and check the lockfile.
-    Sync,
-}
-
-/// Command-line names for supported verification suites.
-#[derive(Debug, Clone, Copy, ValueEnum)]
-enum SuiteArg {
-    /// Run every configured suite.
-    All,
-    /// Check the lockfile.
-    Lock,
-    /// Build all targets.
-    Build,
-    /// Run all tests.
-    Test,
-    /// Build documentation.
-    Doc,
-    /// Build and verify each publishable workspace package.
-    Package,
-    /// Check workspace README dependency versions.
-    Readme,
-    /// Run Clippy.
-    Clippy,
-    /// Check the feature matrix.
-    FeatureMatrix,
-    /// Run cross-platform tests.
-    Cross,
-    /// Run platform tests.
-    Platform,
-    /// Run Miri.
-    Miri,
-    /// Run AddressSanitizer.
-    AddressSanitizer,
-    /// Run Loom.
-    Loom,
-    /// Build and smoke-test every fuzz target.
-    Fuzz,
-    /// Run cargo-audit.
-    Audit,
-}
+use crate::cli::Cli;
+use crate::command::Command;
+use crate::lock_command::LockCommand;
+use crate::suite_arg::SuiteArg;
 
 /// Parses command-line arguments and runs the selected operation.
 ///
@@ -111,6 +42,10 @@ fn main() {
 }
 
 /// Executes a parsed command without adding user-facing completion messages.
+///
+/// # Parameters
+///
+/// - `cli`: Parsed project and operation.
 fn execute(cli: Cli) -> Result<()> {
     let project = std::fs::canonicalize(cli.project)?;
     match cli.command {
@@ -134,6 +69,10 @@ fn execute(cli: Cli) -> Result<()> {
 }
 
 /// Returns the operation label used in the final status message.
+///
+/// # Parameters
+///
+/// - `command`: Parsed operation.
 fn operation_name(command: &Command) -> String {
     match command {
         Command::Lock {
@@ -147,6 +86,10 @@ fn operation_name(command: &Command) -> String {
 }
 
 /// Returns the command-line spelling of a suite.
+///
+/// # Parameters
+///
+/// - `suite`: Suite whose CLI spelling is requested.
 fn suite_name(suite: SuiteArg) -> &'static str {
     match suite {
         SuiteArg::All => "all",
@@ -165,34 +108,5 @@ fn suite_name(suite: SuiteArg) -> &'static str {
         SuiteArg::Loom => "loom",
         SuiteArg::Fuzz => "fuzz",
         SuiteArg::Audit => "audit",
-    }
-}
-
-/// Converts a command-line suite name into the library suite type.
-impl From<SuiteArg> for Suite {
-    /// Converts a command-line suite into its library representation.
-    ///
-    /// # Returns
-    ///
-    /// The library suite corresponding to the command-line value.
-    fn from(suite: SuiteArg) -> Self {
-        match suite {
-            SuiteArg::All => unreachable!("all is handled before conversion"),
-            SuiteArg::Lock => Self::Lock,
-            SuiteArg::Build => Self::Build,
-            SuiteArg::Test => Self::Test,
-            SuiteArg::Doc => Self::Doc,
-            SuiteArg::Package => Self::Package,
-            SuiteArg::Readme => Self::Readme,
-            SuiteArg::Clippy => Self::Clippy,
-            SuiteArg::FeatureMatrix => Self::FeatureMatrix,
-            SuiteArg::Cross => Self::Cross,
-            SuiteArg::Platform => Self::Platform,
-            SuiteArg::Miri => Self::Miri,
-            SuiteArg::AddressSanitizer => Self::AddressSanitizer,
-            SuiteArg::Loom => Self::Loom,
-            SuiteArg::Fuzz => Self::Fuzz,
-            SuiteArg::Audit => Self::Audit,
-        }
     }
 }

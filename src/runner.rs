@@ -146,6 +146,10 @@ fn run_miri(project: &Path, command: &[String]) -> Result<()> {
 
 /// Adds Miri's filesystem allowance while retaining caller-provided flags.
 ///
+/// # Parameters
+///
+/// - `current`: Existing Miri flags.
+///
 /// # Returns
 ///
 /// The existing `MIRIFLAGS` followed by `-Zmiri-disable-isolation` unless that

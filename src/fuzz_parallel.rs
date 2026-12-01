@@ -9,10 +9,7 @@
 //! slots.
 
 use std::env;
-use std::ffi::OsString;
 use std::fs;
-use std::io::BufRead;
-use std::io::BufReader;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
@@ -24,6 +21,8 @@ use anyhow::Result;
 use anyhow::bail;
 use anyhow::ensure;
 use tempfile::Builder;
+
+use crate::smoke_run::SmokeRun;
 
 /// Builds all host fuzz targets once and joins every launched smoke process.
 ///
@@ -147,76 +146,16 @@ pub(crate) fn run(
     Ok(())
 }
 
-/// Paths and limits shared by the smoke workers in a single invocation.
-struct SmokeRun<'a> {
-    project: &'a Path,
-    binaries: PathBuf,
-    scratch: &'a Path,
-    run_name: &'a std::ffi::OsStr,
-    libraries: OsString,
-    asan: String,
-    seconds: u32,
-    max_len: u32,
-}
-
-impl SmokeRun<'_> {
-    /// Runs one fuzz binary with an isolated writable corpus and durable log.
-    fn run_target(&self, target: &str) -> Result<()> {
-        let artifact_dir = self.project.join("fuzz/artifacts").join(target).join(self.run_name);
-        self.execute_target(target, &artifact_dir).with_context(|| {
-            format!(
-                "fuzz smoke failed for target {target}; log and crash artifacts in {}",
-                artifact_dir.display()
-            )
-        })
-    }
-
-    /// Configures and waits for an individual smoke process.
-    fn execute_target(&self, target: &str, artifacts: &Path) -> Result<()> {
-        let corpus = self.scratch.join(target);
-        fs::create_dir(&corpus).context("create writable fuzz corpus")?;
-        fs::create_dir_all(artifacts).context("create fuzz artifact directory")?;
-        let seeds = self.project.join("fuzz/corpus").join(target);
-        let mut prefix = OsString::from("-artifact_prefix=");
-        prefix.push(artifacts);
-        prefix.push("/");
-        let mut command = Command::new(self.binaries.join(target));
-        command
-            .current_dir(self.project)
-            .env("ASAN_OPTIONS", &self.asan)
-            .env("LD_LIBRARY_PATH", &self.libraries)
-            .arg(format!("-max_total_time={}", self.seconds))
-            .arg(format!("-max_len={}", self.max_len))
-            .arg(prefix)
-            .arg(&corpus);
-        if seeds.is_dir() {
-            command.arg(seeds);
-        }
-        let log = artifacts.join("fuzz.log");
-        let output = fs::File::create(&log).context("create fuzz log")?;
-        let output_copy = output.try_clone().context("duplicate fuzz log handle")?;
-        let began = Instant::now();
-        let status = command
-            .stdout(output)
-            .stderr(output_copy)
-            .status()
-            .context("launch fuzz binary")?;
-        let summary = BufReader::new(fs::File::open(&log)?)
-            .lines()
-            .map_while(std::result::Result::ok)
-            .filter(|line| line.starts_with("Done "))
-            .last()
-            .unwrap_or_default();
-        println!(
-            "fuzz-target: {target} completed in {:.2}s ({status}) {summary}",
-            began.elapsed().as_secs_f64()
-        );
-        ensure!(status.success(), "{status}");
-        Ok(())
-    }
-}
-
 /// Gets the effective Cargo target root for the fuzz manifest.
+///
+/// # Parameters
+///
+/// - `project`: Root containing the fuzz manifest.
+/// - `nightly`: Cargo toolchain argument.
+///
+/// # Errors
+///
+/// Returns a metadata or target path error.
 fn target_root(project: &Path, nightly: &str) -> Result<PathBuf> {
     if let Some(path) = env::var_os("CARGO_TARGET_DIR") {
         return Ok(project.join(path));
@@ -248,6 +187,15 @@ fn target_root(project: &Path, nightly: &str) -> Result<PathBuf> {
 }
 
 /// Reads a successful tool query as UTF-8.
+///
+/// # Parameters
+///
+/// - `command`: Tool invocation to execute.
+/// - `description`: Operation name attached to errors.
+///
+/// # Errors
+///
+/// Returns an error on execution, nonzero exit, or invalid UTF-8.
 fn command_output(command: &mut Command, description: &str) -> Result<String> {
     let output = command.output().with_context(|| description.to_owned())?;
     ensure!(

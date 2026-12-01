@@ -135,6 +135,11 @@ pub(crate) fn verify(project: &Path) -> Result<()> {
 /// Maps runtime OS and architecture names to legacy-supported native targets.
 /// Returns `None` for unsupported combinations rather than using a Linux
 /// target.
+///
+/// # Parameters
+///
+/// - `os`: Runtime OS name.
+/// - `arch`: Runtime architecture name.
 fn host_target(os: &str, arch: &str) -> Option<&'static str> {
     match (os, arch) {
         ("linux", "x86_64") => Some("x86_64-unknown-linux-gnu"),
@@ -147,6 +152,10 @@ fn host_target(os: &str, arch: &str) -> Option<&'static str> {
 /// Appends address instrumentation to existing compiler or rustdoc flags.
 /// Returns flags retaining the caller's options with address instrumentation
 /// last.
+///
+/// # Parameters
+///
+/// - `current`: Existing compiler or rustdoc flags.
 fn instrumented_flags(current: &str) -> String {
     if current.is_empty() {
         "-Zsanitizer=address".to_owned()
