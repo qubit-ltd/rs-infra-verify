@@ -10,6 +10,8 @@
 mod defaults;
 mod fuzz;
 mod fuzz_mode;
+#[cfg(target_os = "linux")]
+mod fuzz_parallel;
 mod loom;
 mod metadata;
 mod nightly;

@@ -45,6 +45,9 @@ pub(crate) fn verify(project: &Path) -> Result<()> {
         return Ok(());
     }
     let nightly = toolchain(project)?;
+    let jobs = env::var_os("RS_INFRA_FUZZ_JOBS")
+        .map(|_| positive_setting("RS_INFRA_FUZZ_JOBS", 1))
+        .transpose()?;
     let limits = if mode == FuzzMode::Smoke {
         Some((
             positive_setting("RS_INFRA_FUZZ_SECONDS_PER_TARGET", 10)?,
@@ -66,8 +69,10 @@ pub(crate) fn verify(project: &Path) -> Result<()> {
     if targets.is_empty() {
         bail!("cargo-fuzz is configured but reported no fuzz targets");
     }
+    let mut unique = std::collections::BTreeSet::new();
     for target in &targets {
-        if !target.starts_with(|c: char| c.is_ascii_alphanumeric())
+        if !unique.insert(target)
+            || !target.starts_with(|c: char| c.is_ascii_alphanumeric())
             || !target
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
@@ -76,18 +81,30 @@ pub(crate) fn verify(project: &Path) -> Result<()> {
         }
     }
     let project = fs::canonicalize(project).context("cannot resolve fuzz project root")?;
+    if mode == FuzzMode::BuildOnly {
+        let status = Command::new("cargo")
+            .args([&nightly, "fuzz", "build"])
+            .current_dir(&project)
+            .status()
+            .context("failed to build fuzz targets")?;
+        if !status.success() {
+            bail!("fuzz build failed");
+        }
+        println!("✅ Fuzz build-only checks passed for {} target(s).", targets.len());
+        return Ok(());
+    }
+    let (seconds, max_len) = limits.context("missing fuzz smoke limits")?;
+    #[cfg(target_os = "linux")]
+    if let Some(jobs) = jobs {
+        crate::fuzz_parallel::run(&project, &nightly, &targets, seconds, max_len, jobs as usize)?;
+        println!("✅ Fuzz smoke checks passed for {} target(s).", targets.len());
+        return Ok(());
+    }
+    #[cfg(not(target_os = "linux"))]
+    if jobs.is_some() {
+        println!("fuzz: parallel smoke is unavailable on this platform; using cargo fuzz run");
+    }
     for target in &targets {
-        let Some((seconds, max_len)) = limits else {
-            let status = Command::new("cargo")
-                .args([&nightly, "fuzz", "build", target])
-                .current_dir(&project)
-                .status()
-                .with_context(|| format!("failed to build fuzz target {target}"))?;
-            if !status.success() {
-                bail!("fuzz build failed for target {target}");
-            }
-            continue;
-        };
         let artifacts = project.join("fuzz/artifacts").join(target);
         fs::create_dir_all(&artifacts).with_context(|| format!("cannot create {}", artifacts.display()))?;
         println!("Running fuzz target {target} for {seconds}s (max_len={max_len})");
@@ -107,12 +124,7 @@ pub(crate) fn verify(project: &Path) -> Result<()> {
             );
         }
     }
-    let label = if mode == FuzzMode::BuildOnly {
-        "build-only"
-    } else {
-        "smoke"
-    };
-    println!("✅ Fuzz {label} checks passed for {} target(s).", targets.len());
+    println!("✅ Fuzz smoke checks passed for {} target(s).", targets.len());
     Ok(())
 }
 

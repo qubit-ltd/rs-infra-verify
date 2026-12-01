@@ -29,6 +29,7 @@ fn verify(root: &Path, suite: &str) -> Output {
     Command::new(env!("CARGO_BIN_EXE_rs-infra-verify"))
         .args(["--project", root.to_str().expect("path"), "run", "--suite", suite])
         .env("CARGO_NET_OFFLINE", "true")
+        .env("CARGO_TARGET_DIR", root.join("target"))
         .output()
         .expect("CLI")
 }

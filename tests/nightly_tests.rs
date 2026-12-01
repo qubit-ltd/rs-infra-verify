@@ -117,6 +117,7 @@ fn cli(root: &Path, suite: &str) -> Command {
         .env_remove("RS_INFRA_FUZZ_SECONDS_PER_TARGET")
         .env_remove("RS_INFRA_FUZZ_MAX_LEN")
         .env_remove("RS_INFRA_FUZZ_MODE")
+        .env_remove("RS_INFRA_FUZZ_JOBS")
         .env_remove("FAIL_BUILD")
         .env_remove("FAIL_LIST")
         .env_remove("FAIL_RUN")
@@ -462,9 +463,11 @@ fn test_fuzz_build_only_builds_every_target_without_smoke_side_effects() {
         .expect("build suite");
     assert!(result.status.success(), "{result:?}");
     let log = fs::read_to_string(root.path().join("commands.log")).expect("commands");
-    for target in ["alpha", "beta"] {
-        assert!(log.contains(&format!("+nightly fuzz build {target}")), "{log}");
-    }
+    assert_eq!(
+        log.lines().filter(|line| *line == "+nightly fuzz build").count(),
+        1,
+        "{log}"
+    );
     assert!(!log.contains("fuzz run") && !log.contains(" install "), "{log}");
     assert!(!root.path().join("fuzz/artifacts").exists());
 }
@@ -478,7 +481,7 @@ fn test_fuzz_build_only_propagates_build_failure() {
         .output()
         .expect("build suite");
     assert!(!result.status.success(), "{result:?}");
-    assert!(String::from_utf8_lossy(&result.stderr).contains("alpha"));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("fuzz build failed"));
 }
 
 #[test]
@@ -491,4 +494,88 @@ fn test_fuzz_invalid_mode_fails_before_cargo() {
     assert!(!result.status.success(), "{result:?}");
     assert!(String::from_utf8_lossy(&result.stderr).contains("RS_INFRA_FUZZ_MODE"));
     assert!(!root.path().join("commands.log").exists());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn test_parallel_fuzz_builds_once_and_preserves_crash_artifacts() {
+    let root = fixture();
+    let targets = root.path().join("fuzz/corpus/alpha");
+    fs::create_dir_all(&targets).expect("source corpus");
+    fs::write(targets.join("seed"), "seed").expect("seed");
+    let build_root = root.path().join("target");
+    fs::create_dir(&build_root).expect("target directory");
+    let cargo = root.path().join("bin/cargo");
+    let body = r#"#!/bin/sh
+set -eu
+printf '%s\n' "$*" >> "$COMMAND_LOG"
+case " $* " in
+    *" fuzz list "*) printf 'alpha\nbeta\n' ;;
+    *" fuzz build "*)
+        seen=
+        host=
+        for arg do
+            case "$seen" in --target-dir) out=$arg;; --target) host=$arg;; esac
+            seen=$arg
+        done
+        mkdir -p "$out/$host/release"
+        cp "$PWD/bin/fuzzer" "$out/$host/release/alpha"
+        cp "$PWD/bin/fuzzer" "$out/$host/release/beta"
+        ;;
+    *) exit 2 ;;
+esac
+"#;
+    fs::write(cargo, body).expect("fake Cargo");
+    let rustc = root.path().join("bin/rustc");
+    fs::write(&rustc, "#!/bin/sh\ncase \"$2\" in -vV) printf 'host: x86_64-unknown-linux-gnu\\n';; *) printf '/fixture/lib\\n';; esac\n").expect("fake rustc");
+    fs::set_permissions(&rustc, fs::Permissions::from_mode(0o755)).expect("executable rustc");
+    let fuzzer = root.path().join("bin/fuzzer");
+    fs::write(
+        &fuzzer,
+        r#"#!/bin/sh
+set -eu
+target=${0##*/}
+[ "$PWD" = "$TEST_PROJECT" ]
+case "$ASAN_OPTIONS" in *detect_odr_violation=0) ;; *) exit 5 ;; esac
+case " $* " in *" -max_total_time=10 "*) ;; *) exit 6 ;; esac
+case " $* " in *" -max_len=4096 "*) ;; *) exit 6 ;; esac
+for arg do
+    case "$arg" in
+        -artifact_prefix=*) artifacts=${arg#-artifact_prefix=} ;;
+        */infra-fuzz/smoke-*/"$target") printf 'new input' > "$arg/generated" ;;
+    esac
+done
+printf 'started' > "$target.started"
+for n in 1 2 3 4 5 6 7 8 9 10; do
+    if test -f alpha.started && test -f beta.started; then break; fi
+    sleep .1
+done
+test -f alpha.started && test -f beta.started
+printf 'finished' > "$target.finished"
+if test "$target" = alpha; then
+    printf 'crash' > "${artifacts}crash-fixture"
+    exit 7
+fi
+"#,
+    )
+    .expect("fake fuzzer");
+    fs::set_permissions(&fuzzer, fs::Permissions::from_mode(0o755)).expect("executable fuzzer");
+    let result = cli(root.path(), "fuzz")
+        .env("CARGO_TARGET_DIR", &build_root)
+        .env("TEST_PROJECT", root.path())
+        .env("RS_INFRA_FUZZ_JOBS", "2")
+        .output()
+        .expect("fuzz CLI");
+    let error = String::from_utf8_lossy(&result.stderr);
+    assert!(!result.status.success());
+    assert!(error.contains("fuzz smoke failed for target alpha"), "{error}");
+    assert!(root.path().join("beta.finished").is_file(), "{error}");
+    assert_eq!(fs::read_dir(targets).unwrap().count(), 1);
+    let calls = fs::read_to_string(root.path().join("commands.log")).expect("Cargo calls");
+    assert_eq!(calls.lines().filter(|line| line.contains("fuzz build")).count(), 1);
+    assert!(!calls.contains("fuzz run"));
+    let artifacts = root.path().join("fuzz/artifacts/alpha");
+    let run = fs::read_dir(artifacts).unwrap().next().unwrap().unwrap().path();
+    assert!(run.join("crash-fixture").is_file());
+    assert!(run.join("fuzz.log").is_file());
 }
