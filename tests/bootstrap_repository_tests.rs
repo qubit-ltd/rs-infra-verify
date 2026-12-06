@@ -14,10 +14,17 @@ fn test_remote_ci_bootstrap_uses_https_for_public_tools_repository() {
     let bootstrap = include_str!("../.infra/bootstrap.sh");
     let snapshot = include_str!("../.infra/bootstrap-source.json");
 
-    assert!(updater.contains(&format!("repository={TOOLS_REPOSITORY_HTTPS}")));
-    assert!(bootstrap.contains(&format!("manager_repo={TOOLS_REPOSITORY_HTTPS}")));
+    assert!(
+        bootstrap
+            .contains("manager_repo=${RS_INFRA_TOOLS_REPOSITORY:-https://github.com/qubit-ltd/rs-infra-tools.git}")
+    );
+    assert!(bootstrap.contains("git@github.com:*"));
+    assert!(bootstrap.contains("ssh://git@github.com/*"));
     assert!(snapshot.contains(&format!("\"source_repository\": \"{TOOLS_REPOSITORY_HTTPS}\"")));
-    assert!(!updater.contains("git@github.com:"));
-    assert!(!bootstrap.contains("git@github.com:"));
+    assert!(
+        updater.contains("repository=${RS_INFRA_TOOLS_REPOSITORY:-https://github.com/qubit-ltd/rs-infra-tools.git}")
+    );
+    assert!(updater.contains("git@github.com:qubit-ltd/rs-infra-tools.git"));
+    assert!(updater.contains("ssh://git@github.com/qubit-ltd/rs-infra-tools.git"));
     assert!(!snapshot.contains("git@github.com:"));
 }
