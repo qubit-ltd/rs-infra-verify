@@ -326,6 +326,35 @@ fn test_fuzz_runs_every_target_with_limits_and_artifact_directories() {
 }
 
 #[test]
+fn test_fuzz_ignores_project_hook_and_preflight_scripts() {
+    let root = fixture();
+    let hooks = root.path().join(".infra/hooks");
+    fs::create_dir_all(&hooks).expect("hook directory");
+    let marker = root.path().join("project-script-ran");
+    let script = format!("#!/bin/sh\nprintf ran > '{}'\n", marker.display());
+    for name in ["project-ci-check.sh", "fuzz-preflight.sh"] {
+        let path = hooks.join(name);
+        fs::write(&path, &script).expect("upstream-owned script fixture");
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755))
+            .expect("executable script fixture");
+    }
+    fs::write(
+        root.path().join(".infra/ci/local.toml"),
+        "tasks = ['project-hook', 'fuzz']\n[local]\nhook = '.infra/hooks/project-ci-check.sh'\nfuzz_preflight = '.infra/hooks/fuzz-preflight.sh'\n",
+    )
+    .expect("legacy hook configuration fixture");
+
+    let result = cli(root.path(), "fuzz").output().expect("fuzz suite");
+
+    assert!(result.status.success(), "{result:?}");
+    assert!(!marker.exists(), "the project hook or preflight script ran");
+    let log = fs::read_to_string(root.path().join("commands.log")).expect("Cargo command log");
+    assert!(log.contains("+nightly fuzz list"), "{log}");
+    assert!(log.contains("+nightly fuzz run alpha"), "{log}");
+    assert!(!log.contains("project-ci-check") && !log.contains("fuzz-preflight"), "{log}");
+}
+
+#[test]
 fn test_fuzz_failures_preserve_artifacts_and_propagate() {
     let root = fixture();
     let result = cli(root.path(), "fuzz").env("FAIL_RUN", "1").output().expect("fuzz");
