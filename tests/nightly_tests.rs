@@ -335,8 +335,7 @@ fn test_fuzz_ignores_project_hook_and_preflight_scripts() {
     for name in ["project-ci-check.sh", "fuzz-preflight.sh"] {
         let path = hooks.join(name);
         fs::write(&path, &script).expect("upstream-owned script fixture");
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755))
-            .expect("executable script fixture");
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("executable script fixture");
     }
     fs::write(
         root.path().join(".infra/ci/local.toml"),
@@ -351,7 +350,10 @@ fn test_fuzz_ignores_project_hook_and_preflight_scripts() {
     let log = fs::read_to_string(root.path().join("commands.log")).expect("Cargo command log");
     assert!(log.contains("+nightly fuzz list"), "{log}");
     assert!(log.contains("+nightly fuzz run alpha"), "{log}");
-    assert!(!log.contains("project-ci-check") && !log.contains("fuzz-preflight"), "{log}");
+    assert!(
+        !log.contains("project-ci-check") && !log.contains("fuzz-preflight"),
+        "{log}"
+    );
 }
 
 #[test]
