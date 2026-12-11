@@ -30,6 +30,7 @@ fn verify(root: &Path, suite: &str) -> Output {
         .args(["--project", root.to_str().expect("path"), "run", "--suite", suite])
         .env("CARGO_NET_OFFLINE", "true")
         .env("CARGO_TARGET_DIR", root.join("target"))
+        .env("CARGO_BUILD_BUILD_DIR", root.join("target"))
         .output()
         .expect("CLI")
 }
@@ -261,7 +262,21 @@ fn test_loom_discovers_workspace_dependencies_and_runs_release_models() {
         root.path(),
         "#[cfg(all(loom, debug_assertions))]\ncompile_error!(\"must use release\");\n#[cfg(loom)]\n#[test]\nfn test_loom_model() {}\n",
     );
-    let result = verify(root.path(), "loom");
+    defaults(root.path());
+    let result = Command::new(env!("CARGO_BIN_EXE_rs-infra-verify"))
+        .args([
+            "--project",
+            root.path().to_str().expect("path"),
+            "run",
+            "--suite",
+            "loom",
+        ])
+        .env("CARGO_NET_OFFLINE", "true")
+        .env("CARGO_TARGET_DIR", root.path().join("target"))
+        .env("CARGO_BUILD_BUILD_DIR", root.path().join("target"))
+        .env("CARGO_ENCODED_RUSTFLAGS", "")
+        .output()
+        .expect("CLI");
     assert!(result.status.success(), "{result:?}");
     let output = String::from_utf8_lossy(&result.stdout);
     assert!(

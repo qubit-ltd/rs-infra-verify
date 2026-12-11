@@ -121,6 +121,7 @@ fn cargo(project: &Path, name: &str) -> Result<Command> {
     let mut command = Command::new("cargo");
     command
         .current_dir(project)
+        .env_remove("CARGO_ENCODED_RUSTFLAGS")
         .env("RUSTFLAGS", "--cfg loom")
         .env(
             "RUSTUP_TOOLCHAIN",
