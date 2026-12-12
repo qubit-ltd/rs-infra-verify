@@ -38,12 +38,27 @@ pub use crate::suite::Suite;
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::path::Path;
 
     use tempfile::tempdir;
 
     use crate::plan::plan;
     use crate::plan_status::PlanStatus;
     use crate::suite::Suite;
+
+    fn write_toolchain_defaults(project: &Path) {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let build_toolchain =
+            crate::defaults::toolchain(repository, "build_toolchain").expect("repository build toolchain");
+        let nightly_toolchain =
+            crate::defaults::toolchain(repository, "nightly_toolchain").expect("repository nightly toolchain");
+        fs::create_dir_all(project.join(".infra/tools")).expect("defaults directory");
+        fs::write(
+            project.join(".infra/tools/defaults.toml"),
+            format!("build_toolchain='{build_toolchain}'\nnightly_toolchain='{nightly_toolchain}'\n"),
+        )
+        .expect("defaults");
+    }
 
     #[test]
     fn test_suite_enum_is_available_to_callers() {
@@ -97,12 +112,7 @@ mod tests {
         .expect("manifest");
         fs::create_dir(project.path().join("src")).expect("source directory");
         fs::write(project.path().join("src/lib.rs"), "").expect("library source");
-        fs::create_dir_all(project.path().join(".infra/tools")).expect("defaults directory");
-        fs::write(
-            project.path().join(".infra/tools/defaults.toml"),
-            "build_toolchain='1.94.0'\nnightly_toolchain='nightly-2026-06-05'\n",
-        )
-        .expect("defaults");
+        write_toolchain_defaults(project.path());
 
         let plan = plan(project.path(), None).expect("plan");
         let miri = plan
@@ -123,12 +133,7 @@ mod tests {
         .expect("manifest");
         fs::create_dir(project.path().join("src")).expect("source directory");
         fs::write(project.path().join("src/lib.rs"), "").expect("library source");
-        fs::create_dir_all(project.path().join(".infra/tools")).expect("defaults directory");
-        fs::write(
-            project.path().join(".infra/tools/defaults.toml"),
-            "build_toolchain='1.94.0'\nnightly_toolchain='nightly-2026-06-05'\n",
-        )
-        .expect("defaults");
+        write_toolchain_defaults(project.path());
 
         let plan = plan(project.path(), Some(Suite::Miri)).expect("plan");
         assert!(matches!(plan[0].status, PlanStatus::Ready));
