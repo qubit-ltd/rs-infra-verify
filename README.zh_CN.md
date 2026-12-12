@@ -55,9 +55,9 @@ rs-infra-verify --project /path/to/project run --suite readme
 
 ### Nightly、sanitizer、fuzz 和 Loom 检查
 
-Miri、AddressSanitizer 和 fuzz 共用 `RS_INFRA_NIGHTLY_TOOLCHAIN`，默认值为
-`nightly`。设置为 `nightly-2026-06-05` 可沿用旧 CI 固定的工具链。
-工作流需要预先安装该工具链及所需的 `miri`、`rust-src` 组件，并安装指定版本的
+Miri、AddressSanitizer 和 fuzz 共用 `RS_INFRA_NIGHTLY_TOOLCHAIN`。变量未设置或
+值为空时，工具读取 `.infra/tools/defaults.toml` 中的 `nightly_toolchain`。
+工作流需要预先安装选定的工具链及所需的 `miri`、`rust-src` 组件，并安装指定版本的
 cargo-fuzz。
 
 AddressSanitizer 只运行明确声明 `sanitizers = ["address"]` 的 workspace 包。
@@ -102,9 +102,9 @@ Loom 根据 Cargo metadata 中的直接依赖筛选 workspace 成员，支持 de
 Loom 使用项目配置的 Cargo 工具链。
 
 ```bash
-RS_INFRA_NIGHTLY_TOOLCHAIN=nightly-2026-06-05 rs-infra-verify run --suite miri
-RS_INFRA_NIGHTLY_TOOLCHAIN=nightly-2026-06-05 rs-infra-verify run --suite address-sanitizer
-RS_INFRA_NIGHTLY_TOOLCHAIN=nightly-2026-06-05 RS_INFRA_FUZZ_MAX_LEN=16384 rs-infra-verify run --suite fuzz
+RS_INFRA_NIGHTLY_TOOLCHAIN=nightly-2026-12-12 rs-infra-verify run --suite miri
+RS_INFRA_NIGHTLY_TOOLCHAIN=nightly-2026-12-12 rs-infra-verify run --suite address-sanitizer
+RS_INFRA_NIGHTLY_TOOLCHAIN=nightly-2026-12-12 RS_INFRA_FUZZ_MAX_LEN=16384 rs-infra-verify run --suite fuzz
 rs-infra-verify run --suite loom
 ```
 

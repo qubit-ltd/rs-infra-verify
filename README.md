@@ -60,8 +60,8 @@ An opted-in package can set `miri-test-args` in `[package.metadata.rs-infra]` to
 ### Nightly, sanitizer, fuzz, and Loom checks
 
 `RS_INFRA_NIGHTLY_TOOLCHAIN` selects the toolchain for Miri, AddressSanitizer,
-and fuzz (default: `nightly`). Set it to `nightly-2026-06-05` to reproduce the
-legacy pinned toolchain. Install that toolchain and its `miri`/`rust-src`
+and fuzz. With an unset or empty override, the tool reads `nightly_toolchain`
+from `.infra/tools/defaults.toml`. Install the selected toolchain and its `miri`/`rust-src`
 components, and install the required cargo-fuzz version in your workflow.
 
 AddressSanitizer selects only workspace packages declaring
@@ -112,9 +112,9 @@ Loom dependencies explicitly skips; comments or transitive dependencies do not
 opt in a package. Cargo's configured project toolchain is used for Loom.
 
 ```bash
-RS_INFRA_NIGHTLY_TOOLCHAIN=nightly-2026-06-05 rs-infra-verify run --suite miri
-RS_INFRA_NIGHTLY_TOOLCHAIN=nightly-2026-06-05 rs-infra-verify run --suite address-sanitizer
-RS_INFRA_NIGHTLY_TOOLCHAIN=nightly-2026-06-05 RS_INFRA_FUZZ_MAX_LEN=16384 rs-infra-verify run --suite fuzz
+RS_INFRA_NIGHTLY_TOOLCHAIN=nightly-2026-12-12 rs-infra-verify run --suite miri
+RS_INFRA_NIGHTLY_TOOLCHAIN=nightly-2026-12-12 rs-infra-verify run --suite address-sanitizer
+RS_INFRA_NIGHTLY_TOOLCHAIN=nightly-2026-12-12 RS_INFRA_FUZZ_MAX_LEN=16384 rs-infra-verify run --suite fuzz
 rs-infra-verify run --suite loom
 ```
 
