@@ -48,11 +48,8 @@ fn verify_lock(root: &Path, operation: &str) -> Output {
 fn defaults(root: &Path) {
     let directory = root.join(".infra/tools");
     fs::create_dir_all(&directory).expect("defaults directory");
-    fs::write(
-        directory.join("defaults.toml"),
-        "build_toolchain = '1.94.0'\nclippy_toolchain = 'nightly-2026-06-05'\nnightly_toolchain = 'nightly-2026-06-05'\n",
-    )
-    .expect("defaults");
+    let repository_defaults = Path::new(env!("CARGO_MANIFEST_DIR")).join(".infra/tools/defaults.toml");
+    fs::copy(repository_defaults, directory.join("defaults.toml")).expect("repository defaults");
 }
 
 #[test]
